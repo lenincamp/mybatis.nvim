@@ -10,6 +10,22 @@ function M.setup(opts)
   if cfg.keymaps then
     M.setup_keymaps(cfg)
   end
+
+  if cfg.peek_integration and cfg.peek_module then
+    local ok_peek, peek = pcall(require, cfg.peek_module)
+    if ok_peek then
+      if not cfg.on_peek and type(peek.preview_location) == "function" then
+        cfg.on_peek = function(loc)
+          return peek.preview_location(loc)
+        end
+      end
+      if type(peek.register_pre_handler) == "function" then
+        peek.register_pre_handler("textDocument/definition", function()
+          return M.peek_definition()
+        end)
+      end
+    end
+  end
 end
 
 function M.setup_keymaps(cfg)

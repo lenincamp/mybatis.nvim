@@ -5,25 +5,56 @@ CONTENTS                                                    *mybatis-contents*
 
     1. Introduction ............................ |mybatis-introduction|
     2. Requirements ............................ |mybatis-requirements|
-    3. Setup ................................... |mybatis-setup|
+    3. Installation ............................ |mybatis-installation|
     4. Configuration ........................... |mybatis-configuration|
     5. Keymaps ................................. |mybatis-keymaps|
     6. API ..................................... |mybatis-api|
+    7. Peek Integration ........................ |mybatis-peek|
+    8. SQL Highlighting ........................ |mybatis-sql|
 
 ==============================================================================
 1. INTRODUCTION                                         *mybatis-introduction*
 
 mybatis.nvim provides bidirectional navigation between Java source files and
-MyBatis XML mapper files. It uses ripgrep for fast file search.
+MyBatis XML mapper files. It uses ripgrep for fast file search and supports
+smart detection of iBatis/MyBatis session references.
+
+Features:
+  - Java → XML: namespace, statement id
+  - XML → Java: interface, method, parameterType class
+  - Floating peek preview via callback
+  - Treesitter SQL injection in mapper XML CRUD tags
+  - Smart `session.selectOne("namespace.method")` reference detection
 
 ==============================================================================
 2. REQUIREMENTS                                         *mybatis-requirements*
 
 - Neovim >= 0.10
 - ripgrep (rg) installed and in PATH
+- Treesitter `xml` parser (for SQL injection highlighting)
 
 ==============================================================================
-3. SETUP                                                       *mybatis-setup*
+3. INSTALLATION                                         *mybatis-installation*
+
+With lazy.nvim: ~
+>lua
+    {
+      "lcampoverde/mybatis.nvim",
+      ft = { "java", "xml" },
+      opts = {},
+    }
+<
+With pckr.nvim / packer.nvim: ~
+>lua
+    use {
+      "lcampoverde/mybatis.nvim",
+      ft = { "java", "xml" },
+      config = function()
+        require("mybatis").setup({})
+      end,
+    }
+<
+Manual: ~
 >lua
     require("mybatis").setup({})
 <
@@ -33,50 +64,175 @@ MyBatis XML mapper files. It uses ripgrep for fast file search.
                                                             *mybatis.setup()*
 mybatis.setup({opts})
 
-Options:
-  xml_glob        (string)   Glob for mapper XML files. Default: "*-sqlmap.xml"
-  root_markers    (table)    Project root markers. Default: {".git", "pom.xml", ...}
-  keymaps         (boolean)  Register default keymaps. Default: true
-  keymap_prefix   (string)   Prefix for keymaps. Default: "<leader>m"
-  on_peek         (function) Peek callback. Receives {filename, lnum, col, title}.
+    Configure mybatis.nvim. Can be called multiple times; options are merged
+    with defaults. When using lazy.nvim, pass options via `opts = {}`.
 
+    Parameters: ~
+      {opts}  (table|nil)  Configuration table.
+
+    Options: ~
+      xml_glob        (string)    Glob for mapper XML files.
+                                  Default: `"*-sqlmap.xml"`
+
+      root_markers    (table)     Project root markers (searched upward from
+                                  current buffer path).
+                                  Default: `{ ".git", "pom.xml",
+                                  "build.gradle", "build.gradle.kts",
+                                  "settings.gradle", "mvnw", "gradlew" }`
+
+      keymaps         (boolean)   Register default keymaps on setup.
+                                  Default: `true`
+
+      keymap_prefix   (string)    Prefix for default keymaps.
+                                  Default: `"<leader>m"`
+
+      peek_integration (boolean)  Auto-detect and register with peek module.
+                                  Default: `true`
+
+      peek_module     (string)    Module path to require for peek preview.
+                                  Must export `preview_location(loc)` and
+                                  optionally `register_pre_handler(method, fn)`.
+                                  Default: `"modules.editor.peek"`
+
+      on_peek         (function)  Peek callback. Receives a table:
+                                  `{ filename, lnum, col, title }`.
+                                  Return `true` if handled.
+                                  Auto-set when peek_integration finds module.
+                                  Default: `nil`
+
+    Example: ~
+>lua
+    require("mybatis").setup({
+      xml_glob = "*Mapper.xml",
+      keymap_prefix = "<leader>M",
+      on_peek = function(location)
+        return require("peek").preview_location(location)
+      end,
+    })
+<
 ==============================================================================
 5. KEYMAPS                                                   *mybatis-keymaps*
 
-Default keymaps (prefix: <leader>m):
+Default keymaps (registered when `keymaps = true`):
 
-  <leader>mX   Java -> mapper namespace
-  <leader>mx   Java -> mapper statement id
-  <leader>mJ   XML -> Java interface
-  <leader>mj   XML -> Java method
-  <leader>mp   XML -> parameterType class
+  Key             Mode    Description ~
+  `<prefix>X`      n       Java → mapper XML namespace
+  `<prefix>x`      n       Java → mapper XML statement id
+  `<prefix>J`      n       XML → Java interface (namespace class)
+  `<prefix>j`      n       XML → Java method
+  `<prefix>p`      n       XML → parameterType class
+
+Default `<prefix>` is `<leader>m`. Set `keymaps = false` to disable and define
+your own mappings using the API functions.
 
 ==============================================================================
 6. API                                                           *mybatis-api*
 
                                         *mybatis.java_to_mapper_namespace()*
 mybatis.java_to_mapper_namespace({opts})
-    Navigate from Java to the mapper XML namespace declaration.
+    Navigate from a Java buffer to the mapper XML namespace declaration.
+    Searches for `<mapper namespace="<fqn>">` in XML files matching the
+    configured glob.
+
+    Parameters: ~
+      {opts}  (table|nil)  Options. { peek = true } to use floating preview.
 
                                         *mybatis.java_to_mapper_statement()*
 mybatis.java_to_mapper_statement({opts})
-    Navigate from Java to the mapper XML statement matching the cursor word.
+    Navigate from a Java buffer to the mapper XML statement. First checks
+    for a `session.selectOne("namespace.method")` reference near the cursor.
+    Falls back to using the cursor word as the statement id within the
+    current class namespace.
+
+    Parameters: ~
+      {opts}  (table|nil)  Options. { peek = true } to use floating preview.
 
                                         *mybatis.xml_to_java_namespace()*
 mybatis.xml_to_java_namespace({opts})
-    Navigate from XML to the Java interface declared in the namespace.
+    Navigate from an XML mapper to the Java interface declared in the
+    `<mapper namespace="...">` attribute.
+
+    Parameters: ~
+      {opts}  (table|nil)  Options. { peek = true } to use floating preview.
 
                                         *mybatis.xml_to_java_method()*
 mybatis.xml_to_java_method({opts})
-    Navigate from XML statement to the corresponding Java method.
+    Navigate from an XML statement to the corresponding Java method.
+    Extracts the statement `id` attribute and searches in the namespace
+    class for a matching method declaration.
+
+    Parameters: ~
+      {opts}  (table|nil)  Options. { peek = true } to use floating preview.
 
                                         *mybatis.xml_to_java_parameter_type()*
 mybatis.xml_to_java_parameter_type({opts})
-    Navigate from XML to the parameterType Java class.
+    Navigate from an XML statement's `parameterType` attribute to the
+    corresponding Java class file.
+
+    Parameters: ~
+      {opts}  (table|nil)  Options. { peek = true } to use floating preview.
 
                                         *mybatis.peek_definition()*
 mybatis.peek_definition()
-    Smart peek: tries Java->XML if in Java buffer, XML->Java if in XML buffer.
-    Returns true if handled.
+    Filetype-aware smart peek. In Java buffers, attempts to peek the XML
+    statement definition. In XML buffers, attempts to peek the Java method.
+    Returns `true` if a result was found and handled, `false` otherwise.
+
+    This function is designed to be used as a pre-handler in generic peek
+    systems (e.g., override `textDocument/definition` for MyBatis files).
+
+                                        *mybatis.setup_keymaps()*
+mybatis.setup_keymaps({cfg})
+    Manually register the default keymaps using the provided or current
+    configuration. Useful when `keymaps = false` in setup but you want to
+    defer keymap registration.
+
+    Parameters: ~
+      {cfg}  (table|nil)  Config table (uses current config if nil).
+
+==============================================================================
+7. PEEK INTEGRATION                                            *mybatis-peek*
+
+When `peek_integration = true` (default), mybatis.nvim auto-detects and
+registers with the configured `peek_module`:
+
+  1. Auto-wires `on_peek` to call `peek.preview_location(location)`
+  2. Registers a pre-handler for `textDocument/definition` so peek shows
+     mybatis results before falling back to LSP
+
+To use a custom peek module: ~
+>lua
+    require("mybatis").setup({
+      peek_module = "your.custom.peek",
+    })
+<
+
+To disable auto-integration: ~
+>lua
+    require("mybatis").setup({
+      peek_integration = false,
+      on_peek = function(location)
+        return require("your.preview").show(location)
+      end,
+    })
+<
+
+When `on_peek` is not set and peek module is unavailable, the plugin falls
+back to `:edit` + cursor positioning.
+
+==============================================================================
+8. SQL HIGHLIGHTING                                              *mybatis-sql*
+
+mybatis.nvim includes treesitter injection queries that inject SQL syntax
+highlighting inside MyBatis mapper XML CRUD tags:
+
+  - `<select>`
+  - `<insert>`
+  - `<update>`
+  - `<delete>`
+
+This works automatically when the plugin is loaded and the `xml` treesitter
+parser is installed. Both direct text content and `<![CDATA[...]]>` sections
+are highlighted.
 
 vim:tw=78:ts=8:ft=help:norl:

@@ -5,6 +5,7 @@ M.defaults = {
   root_markers = { ".git", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "mvnw", "gradlew" },
   keymaps = true,
   peek_integration = true,
+  peek_module = "modules.editor.peek",
   keymap_prefix = "<leader>m",
   on_peek = nil,
 }
