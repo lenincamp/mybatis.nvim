@@ -1,0 +1,82 @@
+*mybatis.txt*  Bidirectional navigation between Java and MyBatis XML mappers
+
+==============================================================================
+CONTENTS                                                    *mybatis-contents*
+
+    1. Introduction ............................ |mybatis-introduction|
+    2. Requirements ............................ |mybatis-requirements|
+    3. Setup ................................... |mybatis-setup|
+    4. Configuration ........................... |mybatis-configuration|
+    5. Keymaps ................................. |mybatis-keymaps|
+    6. API ..................................... |mybatis-api|
+
+==============================================================================
+1. INTRODUCTION                                         *mybatis-introduction*
+
+mybatis.nvim provides bidirectional navigation between Java source files and
+MyBatis XML mapper files. It uses ripgrep for fast file search.
+
+==============================================================================
+2. REQUIREMENTS                                         *mybatis-requirements*
+
+- Neovim >= 0.10
+- ripgrep (rg) installed and in PATH
+
+==============================================================================
+3. SETUP                                                       *mybatis-setup*
+>lua
+    require("mybatis").setup({})
+<
+==============================================================================
+4. CONFIGURATION                                       *mybatis-configuration*
+
+                                                            *mybatis.setup()*
+mybatis.setup({opts})
+
+Options:
+  xml_glob        (string)   Glob for mapper XML files. Default: "*-sqlmap.xml"
+  root_markers    (table)    Project root markers. Default: {".git", "pom.xml", ...}
+  keymaps         (boolean)  Register default keymaps. Default: true
+  keymap_prefix   (string)   Prefix for keymaps. Default: "<leader>m"
+  on_peek         (function) Peek callback. Receives {filename, lnum, col, title}.
+
+==============================================================================
+5. KEYMAPS                                                   *mybatis-keymaps*
+
+Default keymaps (prefix: <leader>m):
+
+  <leader>mX   Java -> mapper namespace
+  <leader>mx   Java -> mapper statement id
+  <leader>mJ   XML -> Java interface
+  <leader>mj   XML -> Java method
+  <leader>mp   XML -> parameterType class
+
+==============================================================================
+6. API                                                           *mybatis-api*
+
+                                        *mybatis.java_to_mapper_namespace()*
+mybatis.java_to_mapper_namespace({opts})
+    Navigate from Java to the mapper XML namespace declaration.
+
+                                        *mybatis.java_to_mapper_statement()*
+mybatis.java_to_mapper_statement({opts})
+    Navigate from Java to the mapper XML statement matching the cursor word.
+
+                                        *mybatis.xml_to_java_namespace()*
+mybatis.xml_to_java_namespace({opts})
+    Navigate from XML to the Java interface declared in the namespace.
+
+                                        *mybatis.xml_to_java_method()*
+mybatis.xml_to_java_method({opts})
+    Navigate from XML statement to the corresponding Java method.
+
+                                        *mybatis.xml_to_java_parameter_type()*
+mybatis.xml_to_java_parameter_type({opts})
+    Navigate from XML to the parameterType Java class.
+
+                                        *mybatis.peek_definition()*
+mybatis.peek_definition()
+    Smart peek: tries Java->XML if in Java buffer, XML->Java if in XML buffer.
+    Returns true if handled.
+
+vim:tw=78:ts=8:ft=help:norl:
